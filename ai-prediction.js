@@ -18,7 +18,7 @@
     AUDUSD: { up: ['rba hike', 'hawkish rba', 'china stimulus', 'iron ore rises', 'risk-on', 'weak dollar', 'dollar falls', 'dollar slips', 'rate cut', 'dovish fed', 'aussie rises', 'china growth'],
               dn: ['rba cut', 'dovish rba', 'china slowdown', 'iron ore falls', 'risk-off', 'strong dollar', 'dollar rises', 'dollar jumps', 'aussie falls', 'hawkish fed', 'tariff', 'china weak'] }
   };
-  const S = { sel: 'XAUUSD', news: [], cal: [], cot: null, at: 0, busy: false, err: '' };
+  const S = { news: [], cal: [], cot: null, at: 0, busy: false, err: '' };
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -29,7 +29,7 @@
 
   // ---------- data ----------
   async function load() {
-    if (S.busy) return; S.busy = true; S.err = ''; render();
+    if (S.busy || !window.nsTaskActive?.('prediction')) return; S.busy = true; S.err = ''; render();
     const [n, c, k] = await Promise.allSettled([
       callApi('/news').catch(() => newsFallback()),
       callApi('/calendar').catch(() => calFallback()),
@@ -133,17 +133,18 @@
   function bar(v) { const c = v >= 0 ? 'linear-gradient(to right,#34d399,#10b981)' : 'linear-gradient(to right,#fb7185,#f43f5e)'; return `<div class="relative h-2.5 rounded-full bg-slate-800 overflow-hidden"><div class="absolute inset-y-0 left-1/2 w-px bg-slate-600"></div><div class="absolute inset-y-0 left-1/2 rounded-full" style="width:${Math.abs(v) / 2}%;background:${c};transform:${v < 0 ? 'translateX(-100%)' : 'none'}"></div></div>`; }
   function leanCard(title, sub, v, conf) {
     const [t, c, b] = lbl(v);
-    return `<div class="rounded-xl bg-slate-950/60 border border-slate-800 p-4"><div class="flex items-center justify-between"><div><div class="text-[13px] font-bold text-white">${title}</div><div class="text-[10px] text-slate-500">${sub}</div></div><span class="text-[12px] font-bold px-2 py-1 rounded-md border ${b} ${c}">${t}</span></div><div class="mt-3">${bar(v)}<div class="flex justify-between text-[9px] text-slate-500 mt-1"><span>Bearish</span><span>Score ${Math.round(v)}</span><span>Bullish</span></div></div><div class="text-[11px] text-slate-400 mt-2">Confidence <b class="text-white tabular-nums">${conf}%</b></div></div>`;
+    return `<div class="rounded-xl bg-slate-950/60 border border-slate-800 p-4"><div class="flex items-center justify-between"><div><div class="text-[13px] font-bold text-white">${title}</div><div class="text-[10px] text-slate-500">${sub}</div></div><span class="text-[12px] font-bold px-2 py-1 rounded-md border ${b} ${c}">${t}</span></div><div class="mt-3">${bar(v)}<div class="flex justify-between text-[9px] text-slate-500 mt-1"><span>Bearish</span><span>Score ${Math.round(v)}</span><span>Bullish</span></div></div><div class="text-[11px] text-slate-400 mt-2">Confluence <b class="text-white tabular-nums">${conf}/100</b></div><p class="ns-card-note">Confluence measures rule agreement, not the probability of winning.</p></div>`;
   }
   function row(k, v, cls) { return `<div class="flex items-center justify-between text-[11px] py-1 border-b border-slate-800/60"><span class="text-slate-500">${k}</span><span class="font-semibold tabular-nums ${cls || 'text-slate-200'}">${v}</span></div>`; }
   const sc = v => v > 15 ? 'text-emerald-300' : v < -15 ? 'text-rose-300' : 'text-slate-300';
 
   function render() {
     const root = $('aiBody'); if (!root) return;
-    const sel = S.sel, p = predict(sel);
+    const sel = state.selected;
+    const p = SYMS.includes(sel) ? predict(sel) : null;
     let h = `<div class="flex flex-wrap items-center gap-2"><div class="flex items-center gap-1 bg-slate-800/60 rounded-lg p-0.5">${SYMS.map(s => `<button data-ai="${s}" class="text-[12px] font-bold px-3 py-1.5 rounded-md ${s === sel ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:bg-slate-700'}">${s}</button>`).join('')}</div><span class="flex-1"></span><span class="text-[10px] text-slate-500">${S.busy ? 'Loading news, COT and calendar…' : S.at ? 'Updated ' + hm(S.at) + ' SAST' : ''}</span><button id="aiRefresh" class="text-[11px] font-semibold px-2.5 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200">Refresh</button></div>`;
     if (S.err) h += `<div class="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2">${esc(S.err)}</div>`;
-    if (p.wait) { root.innerHTML = h + '<div class="text-[12px] text-slate-400 bg-slate-900 border border-slate-800 rounded-2xl p-6">Waiting for price and trend data. Open the Dashboard for a few seconds, then return here.</div>'; return; }
+    if (!p || p.wait) { root.innerHTML = h + `<div class="text-[12px] text-slate-400 bg-slate-900 border border-slate-800 rounded-2xl p-6">${p ? 'Waiting for verified price and trend data.' : `Prediction is unavailable for ${sel}. Choose NAS100, XAUUSD or AUDUSD.`}</div>`; return; }
     const nx = p.ev[0];
     h += `<div class="grid gap-4 md:grid-cols-2">${leanCard('Today: day trading', 'Technicals 45%, news 35%, COT 20%', p.today, p.ctoday)}${leanCard('Long term: swing trading', 'Weekly trend and COT lead, news is secondary', p.swing, p.cswing)}</div>`;
     h += `<div class="bg-slate-900 border border-slate-800 rounded-2xl p-4"><div class="text-[13px] font-bold text-white pb-2">What to lean on today for ${sel}</div><ul class="space-y-2 text-[12px] text-slate-300 list-disc pl-4">${plan(sel, p).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
@@ -159,23 +160,14 @@
 
   // ---------- tab wiring ----------
   function init() {
-    const cotTab = $('tabCot'), cotMain = $('cotMain'); if (!cotTab || !cotMain) return;
-    cotTab.insertAdjacentHTML('afterend', '<button id="tabAI" class="text-[12px] font-bold px-3 py-1 rounded-md text-slate-400">AI Prediction</button>');
+    const cotMain = $('cotMain'); if (!cotMain) return;
     cotMain.insertAdjacentHTML('afterend', '<main id="aiMain" class="hidden max-w-[1600px] mx-auto p-4"><div id="aiBody" class="space-y-4"></div></main>');
-    const off = () => { $('aiMain').classList.add('hidden'); $('tabAI').className = 'text-[12px] font-bold px-3 py-1 rounded-md text-slate-400'; };
-    $('tabDash').addEventListener('click', off); cotTab.addEventListener('click', off);
-    $('tabAnalysis')?.addEventListener('click', off);
-    $('tabAI').addEventListener('click', () => {
-      showTab('ai');
-      $('dashMain').classList.add('hidden'); cotMain.classList.add('hidden'); $('aiMain').classList.remove('hidden');
-      $('tabAI').className = 'text-[12px] font-bold px-3 py-1 rounded-md bg-amber-500 text-slate-950';
-      if (!S.at || Date.now() - S.at > 3e5) load(); else render();
-    });
     $('aiBody').addEventListener('click', e => {
-      const b = e.target.closest('[data-ai]'); if (b) { S.sel = b.dataset.ai; render(); }
+      const b = e.target.closest('[data-ai]'); if (b) selectAsset(b.dataset.ai);
       if (e.target.id === 'aiRefresh') load();
     });
-    setInterval(() => { if (!document.hidden && !$('aiMain').classList.contains('hidden')) { Date.now() - S.at > 3e5 ? load() : render(); } }, 30000);
+    window.nsPredictionPoll = () => Date.now() - S.at > 3e5 ? load() : render();
+    window.nsPredictionRender = render;
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  init();
 })();
