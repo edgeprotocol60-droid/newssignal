@@ -554,8 +554,9 @@ function qconfluence(sym, m) {
 }
 function qmodel(sym) {
   const tf = {};
-  for (const t of ["15m", "1h", "4h", "1D", "1W"])
-    tf[t] = Quant.trend(qb(sym, t), ANALYSIS_CONFIG.fractal);
+  const now = Date.now();
+  for (const [period, duration] of Object.entries({"15m": 9e5, "1h": 36e5, "4h": 144e5, "1D": 864e5, "1W": 6048e5}))
+    tf[period] = Quant.trend(Quant.completedBars(qb(sym, period), duration, now), ANALYSIS_CONFIG.fractal);
   const atr = tf["1h"]?.atr,
     price = state.quotes[sym]?.price,
     s = qb(sym, "15m");
@@ -758,7 +759,7 @@ function qrender() {
   if (!focusInRisk) qriskOutput();
   document.getElementById("qa-anchor").onclick = () => {
     qa.anchorMode = true;
-    showTab("dash");
+    location.hash = "chart";
     showEventToast("Tap the chart to choose a custom VWAP anchor");
   };
   document.getElementById("qa-notify").onclick = () => {
@@ -1126,6 +1127,7 @@ async function qloadDesk() {
     qa.journalReady = false;
   }
   qrecompute();
+  return qa.journalReady;
 }
 let qsocket = null,
   qretry = 0,
@@ -1135,11 +1137,11 @@ let qsocket = null,
   qdirty = new Set();
 function qschedule(sym) {
   if (sym) qdirty.add(sym);
-  if (document.hidden || qcomputeTimer) return;
+  if (!window.nsTaskActive?.('analysisTick') || qcomputeTimer) return;
   qcomputeTimer = setTimeout(
     () => {
       qcomputeTimer = null;
-      qrecompute();
+      if (window.nsTaskActive('analysisTick')) qrecompute();
     },
     Math.max(0, 1000 - (Date.now() - qa.lastPaint)),
   );
@@ -1150,7 +1152,7 @@ function qrecompute() {
   const syms = qdirty.size ? [...qdirty] : ASSETS.map((a) => a.sym);
   qdirty.clear();
   for (const sym of syms) {
-    const s = qb(sym, "15m");
+    const s = Quant.completedBars(qb(sym, "15m"), 9e5, Date.now());
     if (s.length >= 60) SIGNAL_CFG[sym] = computeSignal(sym, s);
     const old = qa.models[sym],
       m = qmodel(sym);
@@ -1235,7 +1237,7 @@ async function qhistory(a, tf) {
 }
 async function qpoll() {
   if (
-    document.hidden ||
+    !window.nsTaskActive?.('analysis') ||
     qa.busy ||
     (qa.lastPoll && Date.now() - qa.lastPoll < 120000)
   )
@@ -1253,10 +1255,12 @@ async function qpoll() {
       ),
     );
     if (dueLong) qa.longAt = now;
+    if (!window.nsTaskActive?.('analysis')) return;
     if (initial || now - (qa.driverFetched || 0) > 300000) {
       qa.driverFetched = now;
       try {
         const j = await callApi("/drivers", 8000);
+        if (!j.data || typeof j.data !== 'object' || Array.isArray(j.data) || !Array.isArray(j.sources)) throw new Error('Driver data unavailable');
         qa.drivers = j.data;
         qa.driverStatus = j.sources;
         qa.driverAt = j.checkedAt;
@@ -1264,6 +1268,7 @@ async function qpoll() {
         qa.driverStatus = [{ name: "Drivers", ok: false }];
       }
     }
+    if (!window.nsTaskActive?.('analysis')) return;
     if (initial || now - (qa.fundingFetched || 0) > 3600000) {
       qa.fundingFetched = now;
       await Promise.allSettled(
@@ -1345,7 +1350,7 @@ function qmessage(m) {
         q.ts = now;
         q.ws = true;
         state.sources[a.sym] = "LIVE";
-        bumpLiveTick(a.sym, candle.c);
+        bumpLiveTick(a.sym, candle);
       }
       qschedule(a.sym);
     }
@@ -1409,7 +1414,7 @@ function qmessage(m) {
   qschedule(a.sym);
 }
 window.analysisConnect = function () {
-  if (document.hidden || (qsocket && [0, 1].includes(qsocket.readyState)))
+  if (!window.nsTaskActive?.('stream') || (qsocket && [0, 1].includes(qsocket.readyState)))
     return;
   clearTimeout(qreconnect);
   const ws = new WebSocket("wss://api.hyperliquid.xyz/ws");
@@ -1459,7 +1464,7 @@ window.analysisConnect = function () {
       f.times = {};
     }
     qsocket = null;
-    if (!document.hidden)
+    if (window.nsTaskActive?.('stream'))
       qreconnect = setTimeout(
         window.analysisConnect,
         Math.min(60000, 1000 * 2 ** qretry++) + Math.random() * 500,
@@ -1570,29 +1575,13 @@ function qinit() {
   main.className = "hidden";
   main.innerHTML = `<header><div><small>NEWSIGNAL / DECISION DESK · SAST</small><h1>Institutional analysis</h1></div><select id="qa-market" aria-label="Analysis market">${ASSETS.map((a) => `<option>${a.sym}</option>`).join("")}</select></header><p class="qa-note">Live observations, explicit gaps. Expand a section to inspect the trade filter. Decision aid, not advice.</p><div id="qa-content"></div>`;
   document.getElementById("cotMain").after(main);
-  const tab = document.createElement("button");
-  tab.id = "tabAnalysis";
-  tab.textContent = "Analysis";
-  tab.className = "text-[12px] font-bold px-3 py-1 rounded-md";
-  document.getElementById("tabCot").after(tab);
-  tab.parentElement.classList.add("qa-tabs");
-  tab.parentElement.parentElement.classList.add("qa-header-row");
-  const oldTab = showTab;
-  showTab = function (t) {
-    oldTab(t);
-    qa.active = t === "analysis";
-    main.classList.toggle("hidden", !qa.active);
-    tab.className =
-      "text-[12px] font-bold px-3 py-1 rounded-md " +
-      (qa.active
-        ? "bg-slate-700 text-white"
-        : "text-slate-400 hover:bg-slate-800");
+  window.nsAnalysisView = (active) => {
+    qa.active = active;
     if (qa.active) {
       document.getElementById("qa-market").value = state.selected;
       qrecompute();
     }
   };
-  tab.onclick = () => showTab("analysis");
   document.getElementById("qa-market").onchange = (e) => {
     selectAsset(e.target.value);
     qrecompute();
@@ -1632,7 +1621,7 @@ function qinit() {
     if (!qa.anchorMode) return;
     const svg = e.currentTarget,
       cd = state.chartCache[state.selected + ":" + state.chartTf],
-      s = cd?.series || state.quotes[state.selected]?.series;
+      s = cd?.series;
     if (!s?.length) return;
     const box = svg.getBoundingClientRect(),
       fraction = Math.max(
@@ -1643,6 +1632,7 @@ function qinit() {
     qa.anchors[state.selected] = s[i].t;
     qa.anchorMode = false;
     qa.overlay.vwap = true;
+    controls.querySelector('[data-overlay="vwap"]').setAttribute('aria-pressed', 'true');
     qsave();
     qrecompute();
     showEventToast("Custom anchor: " + qtime(s[i].t));
@@ -1657,28 +1647,14 @@ function qinit() {
     oldDetail();
     qrenderSummaries();
   };
-  qloadDesk();
   qrecompute();
-  document.dispatchEvent(new Event("analysis-ready"));
-  qpoll();
-  setInterval(() => {
-    if (!document.hidden) qpoll();
-  }, 60000);
-  setInterval(() => {
-    if (!document.hidden) qschedule();
-  }, 1000);
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      clearTimeout(qreconnect);
-      clearTimeout(qcomputeTimer);
-      qcomputeTimer = null;
-      qsocket?.close();
-      clearInterval(qheartbeat);
-    } else {
-      window.analysisConnect();
-      qpoll();
-      qschedule();
-    }
-  });
+  window.nsAnalysisPoll = qpoll;
+  window.nsAnalysisTick = qschedule;
+  window.nsDeskLoad = qloadDesk;
+  window.nsStreamStop = () => {
+    clearTimeout(qreconnect);
+    qsocket?.close();
+    clearInterval(qheartbeat);
+  };
 }
 qinit();

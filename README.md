@@ -1,6 +1,14 @@
 # NewsSignal on Netlify
 
-The complete dashboard is in `index.html`. The complete Netlify v2 handler is in `netlify/functions/api.mjs`. Deploy these together with `netlify.toml`, `package.json`, and `package-lock.json` through the connected GitHub repository. Keep the publish directory `.` and leave the build command empty. Netlify installs the dependency automatically. No API key is required.
+The static terminal starts in `index.html`, with navigation in `assets/terminal.js`, prediction in `ai-prediction.js`, and the Analysis desk in `assets/analysis.js`. Netlify Functions serve the data routes and the private browser desk. Deploy through the connected GitHub repository. Keep the publish directory `.` and leave the build command empty. Netlify installs dependencies automatically. The two market-data keys described below are optional.
+
+## Terminal navigation
+
+Sign in through the existing email/password screen. The terminal has eleven shareable hashes: `#home`, `#chart`, `#signals`, `#calendar`, `#news`, `#cot`, `#prediction`, `#analysis`, `#markets`, `#strategy` and `#account`. On mobile, use the bottom navigation and More sheet. A valid hash takes precedence over the last tab stored on this browser. The selected symbol is shared across workspaces, though Prediction currently covers only NAS100, XAUUSD and AUDUSD.
+
+Refreshes follow the open workspace, including any shared input it needs. For example, Chart and Signals still use calendar/news inputs and Analysis summaries. Opted-in event alerts keep the calendar refreshed while the terminal is signed in and visible. Hidden browser tabs and sign-out stop recurring terminal requests; requests already underway can finish. The existing browser sign-in screen is not a server API access check.
+
+The Strategy and Account tabs mark backtests, the official track record, plan details and subscription management unavailable until those services exist. Risk settings and the trade journal remain in Analysis. Currency Strength currently covers five currencies. See `ANALYSIS_REVIEW.md` for the Analysis desk and browser-cookie storage design.
 
 ## Diagnosis
 
@@ -18,7 +26,7 @@ News bias is a transparent heuristic, not a prediction: per-market phrases, cent
 
 Yahoo supplies DXY and yen chart data; the yen request uses Yahoo's `JPY=X` alias. If DXY fails, six Yahoo FX legs calculate the ICE basket. Calculated candles are aligned close-only points, not genuine intrabar OHLC. The next fallback is ExchangeRate-API's daily reference rates, clearly labelled with their original timestamp and no invented candles or intraday signal. Twelve Data is an optional FX fallback. Yahoo prices are labelled delayed/indicative, rather than guaranteed tick-by-tick exchange data. A total price-provider outage shows unavailable or the last actual quote with its age.
 
-Gold and Nasdaq keep Hyperliquid, FX retains browser Yahoo/Binance fallbacks, and the existing calendar, COT tab, and currency-strength panel remain. News and price polling pause in hidden tabs; visible news polls every 20 seconds and FX quotes approximately every minute. CDN caching reduces upstream work, but provider and Netlify free allowances still apply.
+Gold and Nasdaq keep Hyperliquid, FX retains browser Yahoo/Binance fallbacks, and the existing calendar, COT tab, and currency-strength panel remain. Where the open workspace uses those feeds, news polls every 20 seconds and FX quotes approximately every minute. Hyperliquid volume is perpetual-futures volume, and Yahoo FX has no real volume. CDN caching reduces upstream work, but provider and Netlify free allowances still apply.
 
 ## Optional free keys
 
@@ -44,7 +52,7 @@ After the GitHub deploy finishes, check the Functions page lists `api`, then ope
 
 ## Validation performed
 
-`node --test tests/api.test.mjs` exercises feed/parser failures, HTTP diagnostics, stale-item removal, deduplication, early partial results, total news failure, daily DXY calculation, yen fallback, and symbol validation. Syntax checks passed for the function and inline dashboard JavaScript. A DOM smoke check rendered 50 headlines, the feed summary, chips, and signal reasoning, and checked central-bank direction, disagreement, and malicious headline/link escaping.
+Run `node --test tests/*.test.mjs` for the API and quant suites. They cover feed/parser failures, stale-item removal, deduplication, partial results, DXY and yen fallbacks, route validation, indicator vectors, and exclusion of forming candles. A previous DOM smoke check rendered 50 headlines, the feed summary, chips, and signal reasoning, and checked central-bank direction, disagreement, and malicious headline/link escaping.
 
 Direct handler network checks returned 13/13 feeds and 98 recent headlines, DXY 101.796 (about ten minutes delayed), and USDJPY 157.127 at the time checked. These are test observations, not hardcoded prices. Local Netlify routing results are recorded in the delivery summary.
 

@@ -11,6 +11,7 @@
   <!-- Fonts -->
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   
+  <link rel="stylesheet" href="assets/terminal.css">
   <style>
     /* Base Typography */
     body {
@@ -54,6 +55,7 @@
   </style>
 </head>
 <body class="bg-slate-950 text-slate-200 antialiased min-h-screen">
+<div id="terminal-shell" hidden>
 
   <!-- ============ HEADER ============ -->
   <header class="sticky top-0 z-40 bg-slate-900/90 backdrop-blur border-b border-slate-800">
@@ -69,10 +71,6 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-1 bg-slate-800/60 rounded-lg p-0.5">
-        <button id="tabDash" class="text-[12px] font-bold px-3 py-1 rounded-md">Dashboard</button>
-        <button id="tabCot" class="text-[12px] font-bold px-3 py-1 rounded-md">COT</button>
-      </div>
       <div id="statusPill" class="hidden md:flex items-center gap-2 rounded-full border border-slate-600/50 bg-slate-800/60 px-3 py-1">
           <span class="relative flex h-2 w-2">
             <span id="statusPing" class="absolute inline-flex h-full w-full rounded-full opacity-60"></span>
@@ -101,16 +99,17 @@
           <button class="p-2 rounded-lg hover:bg-slate-800 transition-colors" title="Settings">
             <img src="https://cdn.jsdelivr.net/npm/lucide-static@1.44.0/icons/settings.svg" class="w-[18px] h-[18px] text-slate-400" alt="Settings">
           </button>
-          <div class="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-[11px] font-bold text-white ring-2 ring-slate-700 ml-1">TR</div>
+          <a href="#account" class="ns-account-link" aria-label="Account"><img src="https://cdn.jsdelivr.net/npm/lucide-static@1.44.0/icons/user.svg" width="17" height="17" alt=""></a>
         </div>
       </div>
 
+      <div class="ns-nav-row"><nav id="terminal-nav" aria-label="Terminal"></nav><label class="ns-symbol">Symbol <select id="terminal-symbol" aria-label="Selected symbol"></select></label></div>
       <div class="hidden lg:flex items-center gap-5 pb-2.5 overflow-x-auto no-scrollbar" id="tickerStrip"></div>
     </div>
   </header>
 
   <!-- ============ MAIN ============ -->
-  <main id="dashMain" class="max-w-[1600px] mx-auto p-4 grid gap-4 lg:grid-cols-12">
+  <main id="dashMain" hidden>
 
     <!-- ===== SIDEBAR ===== -->
     <aside class="lg:col-span-2">
@@ -184,8 +183,8 @@
         </div>
 
         <p class="text-[10px] text-slate-600 pt-2 leading-relaxed">
-          LIVE: XAUUSD (Hyperliquid xyz:GOLD) and NAS100 (xyz:XYZ100) stream in real time over WebSocket, 24/7. These are perpetual-futures markets that track spot gold and the Nasdaq-100 closely but can differ slightly from your broker's feed. Signals are computed from price action, not predictions.
-          High-Impact Calendar below covers the red-flag releases with bias + likely direction for DXY / XAUUSD / NAS100.
+          Hyperliquid XAUUSD and NAS100 quotes and volume are from perpetual futures, not consolidated spot or futures markets. Yahoo FX has no real volume. The latest chart candle may be forming (provisional).
+          <a href="#calendar" class="ns-text-link">View the high-impact calendar.</a>
         </p>
       </div>
 
@@ -213,16 +212,17 @@
               <span>Bearish −100</span><span>Neutral 0</span><span>Bullish +100</span>
             </div>
             <div class="flex items-center gap-2 mt-3">
-              <span class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Confidence</span>
+              <span class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Confluence</span>
               <div class="flex-1 h-1.5 rounded-full bg-slate-800 overflow-hidden">
                 <div id="sigConf" class="h-full rounded-full bg-gradient-to-r from-indigo-500 to-purple-400 transition-all duration-700"></div>
               </div>
               <span id="sigConfTxt" class="text-[11px] font-bold text-white tabular-nums"></span>
             </div>
+            <p class="ns-card-note">Confluence measures rule agreement, not the probability of winning.</p>
           </div>
 
           <div class="rounded-xl bg-slate-950/60 border border-slate-800 p-3">
-            <div class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold pb-2">Suggested plan</div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold pb-2">Rule-based setup</div>
             <div id="sigPlan" class="space-y-1.5 text-[12px]"></div>
           </div>
         </div>
@@ -405,6 +405,7 @@
   <div id="cotBody" class="grid gap-4 lg:grid-cols-2"></div>
   <p id="cotNote" class="text-[11px] text-slate-500"></p>
 </main>
+</div>
 
   <link rel="stylesheet" href="assets/analysis.css">
   <script src="assets/quant.js"></script>
@@ -588,10 +589,6 @@
       }
     }
     let hlRetry = 0;
-    function connectHL() {
-      if (window.analysisConnect) window.analysisConnect();
-      else document.addEventListener('analysis-ready', () => window.analysisConnect(), {once:true});
-    }
     async function fetchCoinGecko() {
       const res = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true');
       if (!res.ok) throw new Error('CG HTTP ' + res.status);
@@ -619,20 +616,7 @@
     // ---------------------------------------------------------------
     //  HIGH-IMPACT EVENT CALENDAR (4★+ only — red-flag news)
     // ---------------------------------------------------------------
-    const ET_OFFSET_MAP = [
-      { before: Date.UTC(2026, 10, 1), offsetH: 4 },   // EDT until Nov 1
-      { before: Infinity, offsetH: 5 }                  // EST from Nov 1
-    ];
-    function etToSast(year, month0, day, hourET, minET) {
-      const off = ET_OFFSET_MAP.find(o => Date.UTC(year, month0, day) < o.before).offsetH;
-      return Date.UTC(year, month0, day, hourET + off, minET);
-    }
-
-    let EVENTS = [   // fallback only; the live calendar replaces this
-      { id:'fomc', name:'FOMC Rate Decision', when: etToSast(2026,9,28,14,0), imp:5, consensus:'—', prev:'—', dirs:{dxy:'up',xau:'down',nas100:'down'}, note:'Hawkish tone = USD up, gold and Nasdaq down. Dovish flips it.' },
-      { id:'nfp',  name:'US Jobs Report (Oct)', when: etToSast(2026,10,6,8,30), imp:5, consensus:'—', prev:'—', dirs:{dxy:'up',xau:'down',nas100:'down'}, note:'Strong jobs = USD up, gold down. Weak flips it.' },
-      { id:'cpi',  name:'US CPI (Oct)', when: etToSast(2026,10,10,8,30), imp:5, consensus:'—', prev:'—', dirs:{dxy:'up',xau:'down',nas100:'down'}, note:'Hotter than forecast = USD up, gold and tech down.' },
-    ];
+    let EVENTS = [];
 
     function eventStatus(e, now) {
       if (now >= e.when - 5 * 60000 && now <= e.when + 30 * 60000) return 'live';
@@ -666,6 +650,7 @@
       try {
         const perm = await Notification.requestPermission();
         NOTIF_CFG.enabled = (perm === 'granted');
+        document.dispatchEvent(new Event('ns-alerts-change'));
         if (NOTIF_CFG.enabled) showEventToast('🔔 Alerts enabled — you’ll be pinged when high-impact events go live');
         else showEventToast('Notifications blocked — enable them in site settings');
         return NOTIF_CFG.enabled;
@@ -799,7 +784,7 @@
       half.forEach((a, i) => {
         if (results[i]?.status === 'fulfilled' && state.quotes[a.sym]) {
           updateAssetRow(a.sym);
-          bumpLiveTick(a.sym, state.quotes[a.sym].price);
+          bumpLiveTick(a.sym);
         }
       });
       buildTicker();
@@ -835,7 +820,7 @@
             state.quotes[sym] = q;
             state.sources[sym] = 'LIVE';
             updateAssetRow(sym);
-            bumpLiveTick(sym, q.price);
+            bumpLiveTick(sym);
             if (state.selected === sym) { renderChart(); renderTrendDetail(); }
           } catch (err) {}
         };
@@ -844,25 +829,21 @@
       } catch (e) {}
     }
 
-    function bumpLiveTick(sym, price) {
-      if (sym !== state.selected) return;
+    function bumpLiveTick(sym, candle) {
+      if (sym !== state.selected || !window.nsTaskActive?.('chart')) return;
       const key = state.selected + ':' + state.chartTf;
       const cd = state.chartCache[key];
       const ageEl = document.getElementById('tickAge');
       if (ageEl) ageEl.textContent = 'tick ' + new Date().toLocaleTimeString('en-ZA', { timeZone:'Africa/Johannesburg', hour12:false });
-      if (!cd || !cd.series?.length) return;
-      const last = cd.series[cd.series.length - 1];
       const now = Date.now();
       const stepMs = STEP_MS[state.chartTf] || 300000;
-      if (now >= last.t + stepMs) {
-        cd.series.push({ t: Math.floor(now / stepMs) * stepMs, o: price, h: price, l: price, c: price });
-        if (cd.series.length > 300) cd.series.shift();
-      } else {
-        last.c = price;
-        last.h = Math.max(last.h, price);
-        last.l = Math.min(last.l, price);
+      if (!cd) return;
+      if (state.chartTf === '1m' && Number.isFinite(candle?.t) && now < candle.t + stepMs) {
+        const last = cd.series.at(-1);
+        if (!last || candle.t > last.t) cd.series.push(candle);
+        else if (candle.t === last.t) cd.series[cd.series.length - 1] = candle;
+        cd.ts = now;
       }
-      cd.ts = now;
       if (state.selected === sym && !document.hidden && (!cd.drawAt || now - cd.drawAt >= 1000)) { cd.drawAt=now; renderChart(); }
     }
 
@@ -910,8 +891,12 @@
       const a = assetOf(sym);
       try {
         const q = await fetchYahoo(a.yahoo, '6mo', '1d');
-        const daily = q.series; if(!daily || daily.length<60)throw new Error('Insufficient daily history'); const weekly = weeklySeries(daily);
-        state.trends[sym] = { daily: makeTrend(daily.map(s => s.c), q.price), weekly: makeTrend(weekly.map(w => w.c), weekly.length ? weekly[weekly.length - 1].c : q.price), weekCount: weekly.length, live: true };
+        const now = new Date();
+        const daily = Quant.completedBars(q.series || [], 864e5, +now);
+        if (daily.length < 60) throw new Error('Insufficient daily history');
+        const currentWeek = getWeekKey(now);
+        const weekly = weeklySeries(daily.filter(bar => getWeekKey(new Date(bar.t)) !== currentWeek));
+        state.trends[sym] = { daily: makeTrend(daily.map(s => s.c), daily.at(-1).c), weekly: makeTrend(weekly.map(w => w.c), weekly.at(-1).c), weekCount: weekly.length, live: true };
       } catch (e) {
         state.trends[sym] = unavailableTrend();
       }
@@ -964,7 +949,7 @@
           <div class="flex-1 min-w-0">
             <div class="flex items-center justify-between gap-1">
               <span class="text-[12px] font-bold text-slate-200">${a.sym}</span>
-              <span class="text-[12px] text-slate-300 tabular-nums" data-price="${a.sym}">${fmt(a.base, a.dp)}</span>
+              <span class="text-[12px] text-slate-300 tabular-nums" data-price="${a.sym}">Unavailable</span>
             </div>
             <div class="flex items-center justify-between gap-1 mt-0.5">
               <span class="text-[10px] text-slate-500 truncate pr-1">${a.name}</span>
@@ -982,7 +967,7 @@
     function updateAssetRow(sym) {
       const a = assetOf(sym), q = state.quotes[sym], btn = rowEls[sym];
       if (!btn) return;
-      if(!q) {btn.querySelector(`[data-price="${sym}"]`).textContent='—';return;}
+      if(!q) {btn.querySelector(`[data-price="${sym}"]`).textContent='Unavailable';return;}
       const p = pct(sym), d = dirClass(p);
       btn.querySelector(`[data-price="${sym}"]`).textContent = fmt(q.price, a.dp);
       const pctEl = btn.querySelector(`[data-pct="${sym}"]`);
@@ -1004,7 +989,7 @@
         const q = state.quotes[a.sym], p = q ? pct(a.sym) : 0, d = dirClass(p);
         html += `<div class="flex items-center gap-1.5 shrink-0">
           <span class="text-[11px] font-bold text-slate-300">${a.sym}</span>
-          <span class="text-[11px] text-slate-400 tabular-nums">${q ? fmt(q.price, a.dp) : fmt(a.base, a.dp)}</span>
+          <span class="text-[11px] text-slate-400 tabular-nums">${q ? fmt(q.price, a.dp) : 'Unavailable'}</span>
           <span class="text-[11px] font-semibold ${d.txt} tabular-nums">${q ? (p >= 0 ? '+' : '') + p.toFixed(2) + '%' : '—'}</span>
         </div>`;
       });
@@ -1024,9 +1009,16 @@
       const a = assetOf(state.selected);
       const key = state.selected + ':' + state.chartTf;
       const cd = state.chartCache[key];
-      let series = cd && cd.series?.length ? cd.series : null;
-      if (!series) { const q = state.quotes[state.selected]; if (q?.series?.length) series = q.series; }
-      if (!series || !series.length) { document.getElementById('mainChart').replaceChildren(); document.getElementById('chartSrc').textContent='Chart unavailable · no verified candles'; return; }
+      const series = cd?.series;
+      const closeOnly = cd?.calculated;
+      if (!series?.length || (closeOnly && state.chartType === 'candle')) {
+        document.getElementById('mainChart').replaceChildren();
+        document.getElementById('chartSym').textContent = a.sym;
+        document.getElementById('chartName').textContent = a.name;
+        document.getElementById('chartSrc').textContent = closeOnly ? 'Candles unavailable · calculated closes only. Select Line.' : 'Chart unavailable · no verified candles';
+        for (const id of ['chartPrice', 'chartPct', 'statOpen', 'statHigh', 'statLow', 'statVol', 'chartUpdated']) document.getElementById(id).textContent = '—';
+        return;
+      }
 
       const W = 800, H = 280, PL = 12, PR = 60, PT = 16, PB = 20;
       let min, max;
@@ -1091,15 +1083,15 @@
       const pc = document.getElementById('chartPct');
       pc.textContent = `${p >= 0 ? '+' : ''}${p.toFixed(2)}%`;
       pc.className = `text-[13px] font-bold rounded-md px-1.5 py-0.5 tabular-nums ${d.txt} ${d.bg}`;
-      document.getElementById('statOpen').textContent = fmt(series[0].o, a.dp);
-      document.getElementById('statHigh').textContent = fmt(Math.max(...series.map(s => s.h)), a.dp);
-      document.getElementById('statLow').textContent = fmt(Math.min(...series.map(s => s.l)), a.dp);
-      document.getElementById('statVol').textContent = (q?.volume || a.vol).toLocaleString('en-US');
+      document.getElementById('statOpen').textContent = closeOnly ? '—' : fmt(series[0].o, a.dp);
+      document.getElementById('statHigh').textContent = closeOnly ? '—' : fmt(Math.max(...series.map(s => s.h)), a.dp);
+      document.getElementById('statLow').textContent = closeOnly ? '—' : fmt(Math.min(...series.map(s => s.l)), a.dp);
+      document.getElementById('statVol').textContent = isHL(a.yahoo) && Number.isFinite(q?.volume) ? q.volume.toLocaleString('en-US') : 'Unavailable';
       const src = document.getElementById('chartSrc');
       const isLive = state.sources[state.selected] === 'LIVE';
-      src.textContent = q?.synth ? 'DEMO' : q ? `${q.source || 'Market feed'} · ${timeAgo(q.ts)}` : 'UNAVAILABLE';
+      src.textContent = closeOnly ? 'Calculated DXY · closes only' : cd.source || 'Chart history';
       src.className = 'text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ' + (isLive ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-slate-800 text-slate-400 border border-slate-700');
-      document.getElementById('chartUpdated').textContent = 'Updated ' + new Date(q?.ts || Date.now()).toLocaleTimeString('en-ZA', { timeZone:'Africa/Johannesburg', hour12:false }) + ' · ' + state.chartTf;
+      document.getElementById('chartUpdated').textContent = 'Chart data ' + sastTime(cd.ts) + ' · ' + state.chartTf;
     }
 
     async function loadChartData(sym, tf) {
@@ -1110,19 +1102,18 @@
         const y = await fetchYahoo(a.yahoo, cfg.range, cfg.interval);
         const series = y.series.map(s => ({ t: s.t, o: s.o, h: s.h, l: s.l, c: s.c }));
         if (!series.length) throw new Error('empty');
-        state.chartCache[key] = { sym, tf, series, ts: Date.now() };
+        state.chartCache[key] = { sym, tf, series, source: y.source, calculated: y.calculated, ts: y.ts || series.at(-1).t };
         if (sym === state.selected) renderChart();
       } catch (e) {
-        const base = state.quotes[sym]?.price || a.base;
         if (!state.chartCache[key]) state.chartCache[key] = { sym, tf, series: [], ts: Date.now() };
         if (sym === state.selected) renderChart();
       }
     }
     function ensureChartData(sym, tf) {
+      if (!window.nsTaskActive?.('chart')) return;
       const key = sym + ':' + tf;
-      const q = state.quotes[sym];
       if (!state.chartCache[key]) {
-        state.chartCache[key] = { sym, tf, series: q?.synth ? [] : q?.series || [], ts: q?.ts || Date.now() };
+        state.chartCache[key] = { sym, tf, series: [], ts: Date.now() };
       }
       renderChart();
       loadChartData(sym, tf);
@@ -1146,7 +1137,8 @@
         b.classList.toggle('ring-amber-500/40', active);
       });
       renderSignalDetail(); renderTrendDetail();
-      ensureChartData(sym, state.chartTf);
+      if (window.nsTaskActive?.('chart')) ensureChartData(sym, state.chartTf);
+      document.dispatchEvent(new Event('ns-symbol-change'));
     }
     function renderAll() { ASSETS.forEach(a => updateAssetRow(a.sym)); buildTicker(); renderChart(); }
 
@@ -1199,7 +1191,7 @@
       bar.style.background = s.score >= 0 ? 'linear-gradient(to right,#34d399,#10b981)' : 'linear-gradient(to right,#fb7185,#f43f5e)';
       bar.style.transform = s.score < 0 ? 'translateX(-100%)' : 'none';
       document.getElementById('sigConf').style.width = s.conf + '%';
-      document.getElementById('sigConfTxt').textContent = s.conf + '%';
+      document.getElementById('sigConfTxt').textContent = s.conf + '/100';
       document.getElementById('sigPlan').innerHTML = s.plan.map((p, i) => {
         const label = ['Entry','Stop','Target'][i];
         const tone = i === 1 ? 'text-rose-300' : i === 2 ? 'text-emerald-300' : 'text-slate-200';
@@ -1247,7 +1239,7 @@
         `Daily momentum is <b class="${dl.cls}">${dl.text.toLowerCase()}</b> (score ${t.daily.score}) while the weekly picture is ` +
         `<b class="${wl.cls}">${wl.text.toLowerCase()}</b> (score ${t.weekly.score}). ` +
         (ltPct != null ? `Price sits <b class="${ltPct >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${ltPct >= 0 ? '+' : ''}${ltPct.toFixed(1)}%</b> vs the 120-session average — ` + (ltPct >= 0 ? 'a constructive long-term structure.' : 'a weakened long-term structure.') : 'Long-term average not yet established.') +
-        ` Trend data is ${t.live ? 'computed from live 6-month daily prices.' : 'synthetic (offline fallback).'}`;
+        ` ${t.live ? 'Trend data uses completed daily and weekly closes.' : 'Trend data unavailable: insufficient verified history.'}`;
     }
     function renderTrendBoard() {
       const wrap = document.getElementById('trendBoard');
@@ -1375,7 +1367,6 @@
         document.getElementById('feedFailures').textContent=String(e.message)+' · Inspect /api/health';
       }finally{newsBusy=false;renderSignalBoard();renderSignalDetail();}
     }
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden) refreshNews();});
 
     function timeAgo(ts) {
       const s = Math.floor((Date.now() - ts) / 1000);
@@ -1443,7 +1434,7 @@ function renderEvents() {
   const next = EVENTS.filter(e => e.when > now).sort((a, b) => a.when - b.when)[0];
   const cur = ['ALL','USD','AUD','EUR','GBP','JPY','CAD','CHF','NZD','CNY'];
   const chips = cur.map(c => `<button onclick="setCalFilter('${c}')" class="text-[9px] font-bold px-1.5 py-0.5 rounded ${calFilter === c ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-slate-800 text-slate-400 border border-slate-700'}">${c}</button>`).join(' ');
-  const stat = calStatus === 'live' ? `Live from ForexFactory: all red-folder events + key USD data (PPI, PCE, ISM, claims…), this and next week, refreshed every minute. Times in SAST. ${list.length} shown.` : calStatus === 'loading' ? 'Loading calendar…' : 'Live calendar unavailable (needs the site deployed with _worker.js). Showing a short static list.';
+  const stat = calStatus === 'live' ? `ForexFactory calendar for this and next week. Times in SAST. ${list.length} shown.` : calStatus === 'loading' ? 'Loading calendar…' : EVENTS.length ? 'Delayed: the calendar feed is unavailable. Showing the last successful response.' : 'Calendar unavailable: the feed did not return verified events.';
   let lastDay = '', html = '';
   for (const e of list) {
     const s = eventStatus(e, now), m = evM(e), day = SAST_DAY.format(new Date(e.when));
@@ -1518,11 +1509,12 @@ async function loadCot() {
   try {
     let j; try { j = await callApi('/cot', 20000); } catch (e1) { try { j = await cotDirect(); } catch (e2) { throw new Error(e1.message + ' | direct: ' + e2.message); } }
     if (j.error) throw new Error(j.error);
+    if (!COT_SYMS.some(sym => j[sym]?.rows?.length)) throw new Error('No verified positioning reports returned');
     cotData = {}; state.cot = state.cot || {};
     for (const sym of COT_SYMS) { const c = j[sym]; if (!c) continue; const rows = c.rows.slice().reverse(), m = cotStats(rows), o = cotOutlook(sym, m, c.inv);
       cotData[sym] = { ...c, rows, m, o };
       const x = (m.pctl >= 90 ? -.6 : m.pctl <= 10 ? .6 : 0) * (c.inv ? -1 : 1); state.cot[sym] = { x, txt: `${c.group} net ${m.pctl}th percentile of 3y`, outlook: o }; }
-    cotErr = null; refreshSignals();
+    cotErr = null;
   } catch (e) { cotErr = String(e.message || e); }
   renderCot();
 }
@@ -1538,7 +1530,7 @@ function renderCot() {
     const sc = [`Net rises again and price confirms: trend continues, ${sym} leans ${c.inv ? 'down' : 'up'} while below the crowded zone.`, `Net falls while price rises (or the reverse): divergence, expect a pullback or range.`, `Net crosses ${fN(m.p90)} or ${fN(m.p10)}: positioning is stretched, trade reversals with tight stops and wait for confirmation.`];
     return `<div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
       <div class="flex items-center justify-between pb-2"><div><div class="text-[14px] font-extrabold text-white">${sym} · ${esc(c.title)}</div><div class="text-[10px] text-slate-500">${esc(c.group)} · positions as of Tue ${m.date}</div></div><span class="text-[11px] font-bold px-2 py-1 rounded-md ${chip[1]}">${chip[0]}</span></div>
-      <div class="rounded-xl bg-slate-950/60 border border-slate-800 p-3 mb-2"><div class="flex items-center justify-between"><span class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Positioning outlook · ${sym}</span><span class="text-[12px] font-extrabold ${oc}">${o.label} (${o.s > 0 ? '+' : ''}${o.s})</span></div><div class="text-[10px] text-slate-500 mt-1">Confidence: ${o.conf}. Drivers: ${o.why.length ? o.why.join('; ') : 'no extreme or trend in positioning'}.</div></div>
+      <div class="rounded-xl bg-slate-950/60 border border-slate-800 p-3 mb-2"><div class="flex items-center justify-between"><span class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Positioning outlook · ${sym}</span><span class="text-[12px] font-extrabold ${oc}">${o.label} (${o.s > 0 ? '+' : ''}${o.s})</span></div><div class="text-[10px] text-slate-500 mt-1">Confluence: ${o.conf}. Drivers: ${o.why.length ? o.why.join('; ') : 'no extreme or trend in positioning'}. This reflects rule agreement, not a probability.</div></div>
       <div class="grid grid-cols-3 gap-3 text-[12px] pb-2">${st('Net', fN(m.L), tc(m.L))}${st('Δ 1 week', fN(m.d1), tc(m.d1))}${st('Δ 4 weeks', fN(m.d4), tc(m.d4))}${st('3y percentile', m.pctl + 'th')}${st('Net % of OI', m.oiPct.toFixed(1) + '%')}${st(c.group2 + ' net', fN(m.sec))}</div>
       ${spark(m.net, m.p10, m.p90)}<div class="text-[9px] text-slate-600 pb-2">3-year net position; shaded band = 10th to 90th percentile</div>
       <div class="rounded-xl bg-slate-950/60 border border-slate-800 p-3 mb-2"><div class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold pb-1">What to look for</div><ul class="space-y-1 text-[11px] text-slate-300 list-disc pl-4">${cotLook(sym, m, c.inv).map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>
@@ -1640,13 +1632,6 @@ function renderInterp() {
   document.getElementById('interpLook').innerHTML = look.map(t => `<li>${t}</li>`).join('');
   document.getElementById('interpNews').innerHTML = nb.top.length ? nb.top.map(({ it, m }) => `<li><span class="${m > 0 ? 'text-emerald-300' : 'text-rose-300'} font-bold">${m > 0 ? '▲' : m < 0 ? '▼' : '•'}</span> ${esc(it.title)} <span class="text-slate-600">· ${esc(it.src)}</span></li>`).join('') : '<li>No relevant headlines in the last 8h</li>';
 }
-function showTab(t) {
-  document.getElementById('dashMain').classList.toggle('hidden', t !== 'dash'); document.getElementById('cotMain').classList.toggle('hidden', t !== 'cot');
-  const on = 'bg-slate-700 text-white', off = 'text-slate-400 hover:bg-slate-800';
-  document.getElementById('tabDash').className = 'text-[12px] font-bold px-3 py-1 rounded-md ' + (t === 'dash' ? on : off);
-  document.getElementById('tabCot').className = 'text-[12px] font-bold px-3 py-1 rounded-md ' + (t === 'cot' ? on : off);
-  if (t === 'cot') renderCot();
-}
 
     
 
@@ -1659,9 +1644,9 @@ function showTab(t) {
       const subEl = document.getElementById('evNextSub');
       const progEl = document.getElementById('evProgress');
       if (!next) {
-        nameEl.textContent = 'No upcoming events';
+        nameEl.textContent = calStatus === 'loading' ? 'Checking calendar…' : calStatus === 'fallback' ? 'Calendar unavailable' : 'No upcoming events';
         clockEl.textContent = '--:--:--';
-        subEl.textContent = 'All released';
+        subEl.textContent = calStatus === 'live' ? 'Nothing scheduled in the loaded window' : 'No verified upcoming event';
         progEl.style.width = '0%';
         renderBiasMatrix(null);
         return;
@@ -1752,15 +1737,16 @@ function computeSignal(sym, series) {
   const plan = Math.abs(score) >= 15 ? [f(price), f(price - dir * 1.5 * atr), f(price + dir * 2.25 * atr)] : ['—', '—', '—'];
   let reason = `${Math.abs(score) < 15 ? 'No clear edge' : dir > 0 ? 'Bullish bias' : 'Bearish bias'}: 15m EMA20 ${e20[L] > e50[L] ? 'above' : 'below'} EMA50, RSI ${rsi.toFixed(0)}, MACD ${hist > 0 ? 'positive' : 'negative'}`
     + (live ? `, daily ${tr.daily.dir}, weekly ${tr.weekly.dir}` : ', daily/weekly trend unavailable')
-    + `. Stop 1.5× / target 2.25× ATR(15m) = ${f(atr)}. Confidence = indicator agreement, not a probability.`;
-  if (ev) reason += ` Event risk: ${ev.name} within the hour — confidence reduced.`;
+    + `. Stop 1.5× / target 2.25× ATR(15m) = ${f(atr)}. Confluence measures rule agreement, not the probability of winning.`;
+  if (ev) reason += ` Event risk: ${ev.name} within the hour — confluence reduced.`;
   return { score, conf, plan, reason };
 }
 async function refreshSignal(sym) {
   try {
     const j = await fetchYahoo(assetOf(sym).yahoo, '5d', '15m');
-    if (!j.series || j.series.length < 60) throw new Error('short');
-    SIGNAL_CFG[sym] = computeSignal(sym, j.series);
+    const completed = Quant.completedBars(j.series || [], 9e5, Date.now());
+    if (completed.length < 60 || j.calculated) throw new Error('short');
+    SIGNAL_CFG[sym] = computeSignal(sym, completed);
   } catch (e) { SIGNAL_CFG[sym] = { score:0, conf:0, plan:['—','—','—'], reason:'No live data — signal unavailable.' }; }
 }
 async function refreshSignals() {
@@ -1779,30 +1765,9 @@ async function refreshSignals() {
     selectAsset('XAUUSD');
     renderEventCountdown();
 
-    refreshAllQuotes();
-    refreshAllTrends().then(refreshSignals);
-    connectHL();
-    refreshNews();
-
     document.getElementById('refreshBtn').addEventListener('click', () => {
       refreshAllQuotes();
-      refreshAllTrends();
-      ensureChartData(state.selected, state.chartTf);
     });
-
-    setInterval(() => {if(document.hidden)return;updateClock();ASSETS.forEach(a=>updateAssetRow(a.sym));}, 1000);
-    setInterval(refreshHalf, 3000);
-    setInterval(refreshAllTrends, 120000);
-    setInterval(refreshNews, 20000);
-    setInterval(refreshSignals, 60000);
-    setInterval(() => { if(document.hidden)return; try { renderInterp(); renderCurrency(); } catch (e) {} }, 4000);
-    document.getElementById('tabDash').addEventListener('click', () => showTab('dash'));
-    document.getElementById('tabCot').addEventListener('click', () => showTab('cot'));
-    showTab('dash'); loadCalendar(); setInterval(loadCalendar, 60000); loadCot(); setInterval(loadCot, 6 * 3600000);
-    setInterval(() => {if(!document.hidden)renderEventCountdown();}, 1000);
-    setInterval(() => {
-      if (!document.hidden && state.chartTf !== '1D' && state.selected) ensureChartData(state.selected, state.chartTf);
-    }, 45000);
   </script>
 
 <script src="assets/analysis.js"></script>
@@ -1819,7 +1784,7 @@ async function refreshSignals() {
     padding: 20px;
     background: #080d18;
     color: #f8fafc;
-    font-family: Arial, sans-serif;
+    font-family: inherit;
   }
   #ns-auth-card {
     width: 100%;
@@ -1849,8 +1814,8 @@ async function refreshSignals() {
     padding: 13px;
     border: 0;
     border-radius: 8px;
-    background: #38bdf8;
-    color: #082f49;
+    background: #fbbf24;
+    color: #1c1917;
     font-size: 15px;
     font-weight: bold;
     cursor: pointer;
@@ -1860,18 +1825,6 @@ async function refreshSignals() {
     color: white;
   }
   #ns-auth-message { overflow-wrap: anywhere; font-size: 14px; }
-  #ns-logout {
-    position: fixed;
-    z-index: 999998;
-    top: 10px;
-    right: 10px;
-    padding: 9px 13px;
-    border: 1px solid #475569;
-    border-radius: 8px;
-    background: #111827;
-    color: white;
-    cursor: pointer;
-  }
 </style>
 
 <div id="ns-auth-screen">
@@ -1949,26 +1902,14 @@ async function refreshSignals() {
   }
 
   function showDashboard(session) {
-    if (!session) {
-      screen.style.display = 'flex';
-      const logout = document.getElementById('ns-logout');
-      if (logout) logout.remove();
-      return;
-    }
-
-    screen.style.display = 'none';
-    let logout = document.getElementById('ns-logout');
-    if (!logout) {
-      logout = document.createElement('button');
-      logout.id = 'ns-logout';
-      logout.textContent = 'Sign out';
-      document.body.appendChild(logout);
-      logout.addEventListener('click', async function () {
-        const result = await client.auth.signOut();
-        if (result.error) alert(result.error.message);
-      });
-    }
+    screen.style.display = session ? 'none' : 'flex';
+    document.body.classList.toggle('ns-signed-in', Boolean(session));
+    document.dispatchEvent(new Event('ns-session-change'));
   }
+  document.addEventListener('ns-sign-out', async () => {
+    const result = await client.auth.signOut();
+    document.getElementById('ns-account-status').textContent = result.error ? result.error.message : '';
+  });
 
   try {
     if (!window.supabase) {
@@ -1985,7 +1926,7 @@ async function refreshSignals() {
       if (event === 'PASSWORD_RECOVERY') {
         recoveryMode = true;
         mode = 'recovery';
-        screen.style.display = 'flex';
+        showDashboard(null);
         description.textContent = 'Choose a new password.';
         password.value = '';
         password.placeholder = 'New password (at least 6 characters)';
@@ -2081,11 +2022,12 @@ async function refreshSignals() {
     });
 
   } catch (error) {
-    screen.style.display = 'flex';
+    showDashboard(null);
     say(error.message || 'Authentication setup failed.');
   }
 })();
 </script>
 <script src="ai-prediction.js"></script>
+<script src="assets/terminal.js"></script>
 </body>
 </html>

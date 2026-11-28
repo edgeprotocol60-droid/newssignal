@@ -2,6 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import "../assets/quant.js";
 const Q = globalThis.Quant;
+test("completed candles exclude the forming bar at the evaluation time", () => {
+  const duration = 15 * 60_000;
+  const bars = [{ t: 0 }, { t: duration }, { t: 2 * duration }, { t: undefined }];
+  assert.deepEqual(Q.completedBars(bars, duration, 2 * duration), bars.slice(0, 2));
+  assert.deepEqual(Q.completedBars(bars, duration, 2 * duration - 1), bars.slice(0, 1));
+});
 test("known indicator vectors pass", () =>
   assert.equal(globalThis.runSelfTests(), true));
 test("ATR includes overnight gaps, while flat ADX is zero", () => {

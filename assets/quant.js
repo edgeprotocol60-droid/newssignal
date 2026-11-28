@@ -308,6 +308,7 @@
       : null;
   }
   root.Quant = {
+    completedBars: (series, duration, now) => series.filter(bar => Number.isFinite(bar.t) && bar.t + duration <= now),
     avg,
     ema,
     atr,
